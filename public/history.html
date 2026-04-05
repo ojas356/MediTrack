@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Patient Record</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="app-body">
+
+<!-- ── Top bar ─────────────────────────────────────────────── -->
+<header class="topbar">
+  <a href="index.html" class="topbar-back">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9 2L4 7L9 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Back
+  </a>
+  <div class="topbar-spacer"></div>
+  <a href="index.html" class="topbar-logo">
+    <div class="topbar-logo-icon">🏥</div>
+    <span class="topbar-logo-name">Student Health Records</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <span id="topbarPid" class="topbar-pid"></span>
+</header>
+
+<!-- ── App layout ──────────────────────────────────────────── -->
+<div class="app-layout">
+
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-top">
+      <div class="sidebar-patient-name" id="sidebarName">—</div>
+      <div class="sidebar-patient-id" id="sidebarId"></div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Add to record</div>
+      <button class="sidebar-btn" onclick="openSheet('visit')">
+        <span class="sbtn-icon">📅</span> New Visit
+      </button>
+      <button class="sidebar-btn" onclick="openSheet('diagnosis')">
+        <span class="sbtn-icon">🩺</span> Diagnosis
+      </button>
+      <button class="sidebar-btn" onclick="openSheet('prescription')">
+        <span class="sbtn-icon">💊</span> Prescription
+      </button>
+      <button class="sidebar-btn" onclick="openSheet('test')">
+        <span class="sbtn-icon">🧪</span> Lab Test
+      </button>
+      <button class="sidebar-btn" onclick="openSheet('surgery')">
+        <span class="sbtn-icon">🔪</span> Surgery
+      </button>
+      <button class="sidebar-btn" onclick="openSheet('accident')">
+        <span class="sbtn-icon">🚑</span> Accident
+      </button>
+      <button class="sidebar-btn" onclick="openSheet('condition')">
+        <span class="sbtn-icon">💉</span> Chronic Condition
+      </button>
+    </div>
+
+    <button class="sidebar-edit-btn" id="editProfileBtn" style="display:none" onclick="openSheet('editProfile')">
+      <span>✏️</span> Edit Profile
+    </button>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="history-panel">
+    <div id="historyContent">
+      <div class="loading-state">
+        <div class="spinner-lg"></div>
+        <p>Loading record…</p>
+      </div>
+    </div>
+  </main>
+
+</div>
+
+<!-- ── Bottom sheet overlay ────────────────────────────────── -->
+<div class="sheet-overlay" id="sheetOverlay" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
+  <div class="sheet-header">
+    <span class="sheet-title" id="sheetTitle">Add Record</span>
+    <button class="sheet-close" onclick="closeSheet()">✕</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+
+<script>
+const params     = new URLSearchParams(window.location.search);
+const PATIENT_ID = (params.get('pid') || '').trim();
+if (!PATIENT_ID) window.location.href = 'index.html';
+
+document.getElementById('topbarPid').textContent = PATIENT_ID;
+document.getElementById('sidebarId').textContent = PATIENT_ID;
+
+window.addEventListener('DOMContentLoaded', loadHistory);
+
+// ── Load & render history ───────────────────────────────────
+async function loadHistory() {
+  const el = document.getElementById('historyContent');
+  el.innerHTML = `<div class="loading-state"><div class="spinner-lg"></div><p>Loading…</p></div>`;
+  try {
+    const res  = await fetch(`/history/${encodeURIComponent(PATIENT_ID)}`);
+    const data = await res.json();
+    if (!res.ok) { el.innerHTML = buildNotFound(); return; }
+    // Update sidebar name
+    document.getElementById('sidebarName').textContent = data.patient.name;
+    document.getElementById('editProfileBtn').style.display = 'flex';
+    el.innerHTML = buildHistory(data);
+  } catch {
+    el.innerHTML = `<div class="loading-state"><p style="color:var(--error)">Could not connect to server.</p></div>`;
+  }
+}
+
+function buildNotFound() {
+  return `
+    <div class="not-found-card">
+      <div class="nf-icon">🧑‍🎓</div>
+      <h2>No record found</h2>
+      <p>No patient with ID <strong>${esc(PATIENT_ID)}</strong> exists yet.<br>Register them to start their medical record.</p>
+      <button class="action-btn" onclick="openSheet('register')">Register this student</button>
+    </div>`;
+}
+
+function buildHistory({ patient, visits, surgeries, accidents, conditions }) {
+  const age    = calcAge(patient.dob);
+  const gender = patient.gender || '';
+  const avatarClass = gender.toLowerCase() === 'female' ? 'female' : gender.toLowerCase() === 'other' ? 'other' : 'male';
+  const initial = patient.name.charAt(0).toUpperCase();
+
+  let html = `
+    <div class="patient-header-card">
+      <div class="ph-avatar ${avatarClass}">${initial}</div>
+      <div class="ph-right">
+        <div class="ph-name">${esc(patient.name)}</div>
+        <div class="ph-tags">
+          ${gender ? `<span class="ph-tag ph-tag-gender">${esc(gender)}</span>` : ''}
+          ${patient.blood_group ? `<span class="ph-tag ph-tag-blood">${esc(patient.blood_group)}</span>` : ''}
+          ${age !== '—' ? `<span class="ph-tag ph-tag-age">${age} yrs</span>` : ''}
+        </div>
+        <div class="ph-details">
+          <div class="ph-detail-item">
+            <span class="ph-detail-label">Student ID</span>
+            <span class="ph-detail-value">${esc(patient.patient_id)}</span>
+          </div>
+          <div class="ph-detail-item">
+            <span class="ph-detail-label">Date of Birth</span>
+            <span class="ph-detail-value">${formatDate(patient.dob)}</span>
+          </div>
+          <div class="ph-detail-item">
+            <span class="ph-detail-label">Blood Group</span>
+            <span class="ph-detail-value">${esc(patient.blood_group || '—')}</span>
+          </div>
+          <div class="ph-detail-item">
+            <span class="ph-detail-label">Gender</span>
+            <span class="ph-detail-value">${esc(patient.gender || '—')}</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  // Conditions
+  if (conditions.length > 0) {
+    html += `<div class="conditions-row">`;
+    conditions.forEach(c => html += `<span class="cond-pill">${esc(c.condition_name)}</span>`);
+    html += `</div>`;
+  }
+
+  // Stats
+  html += `
+    <div class="stats-row">
+      <div class="stat-box"><span class="stat-num">${visits.length}</span><span class="stat-lbl">Visits</span></div>
+      <div class="stat-box"><span class="stat-num">${surgeries.length}</span><span class="stat-lbl">Surgeries</span></div>
+      <div class="stat-box"><span class="stat-num">${accidents.length}</span><span class="stat-lbl">Accidents</span></div>
+      <div class="stat-box"><span class="stat-num">${conditions.length}</span><span class="stat-lbl">Conditions</span></div>
+    </div>`;
+
+  // Visit history
+  html += `<h3 class="section-title">Visit History</h3>`;
+  if (visits.length === 0) {
+    html += `<p class="empty-msg">No visits recorded. Use the sidebar to add one.</p>`;
+  } else {
+    visits.forEach(v => {
+      const dc = v.diagnoses.length, pc = v.prescriptions.length, tc = v.tests.length;
+      html += `
+        <div class="visit-card">
+          <div class="vc-top">
+            <span class="vc-date">${formatDate(v.date)}</span>
+            <span class="vc-id">Visit #${v.visit_id}</span>
+          </div>
+          <div class="vc-body">
+            <div class="vc-reason">${esc(v.reason || 'No reason specified')}</div>
+            <div class="vc-pills">
+              ${dc ? `<span class="vpill vpill-diag">${dc} diagnosis${dc>1?'es':''}</span>` : ''}
+              ${pc ? `<span class="vpill vpill-presc">${pc} prescription${pc>1?'s':''}</span>` : ''}
+              ${tc ? `<span class="vpill vpill-test">${tc} test${tc>1?'s':''}</span>` : ''}
+              ${!dc&&!pc&&!tc ? `<span class="vpill vpill-empty">No details added</span>` : ''}
+            </div>`;
+      if (dc) {
+        html += `<div class="vc-section"><div class="vcs-label">Diagnoses</div>
+          <table class="rec-table"><thead><tr><th>Illness</th><th>Notes</th></tr></thead><tbody>`;
+        v.diagnoses.forEach(d => html += `<tr><td>${esc(d.illness)}</td><td class="muted">${esc(d.notes||'—')}</td></tr>`);
+        html += `</tbody></table></div>`;
+      }
+      if (pc) {
+        html += `<div class="vc-section"><div class="vcs-label">Prescriptions</div>
+          <table class="rec-table"><thead><tr><th>Medicine</th><th>Dosage</th></tr></thead><tbody>`;
+        v.prescriptions.forEach(p => html += `<tr><td>${esc(p.medicine)}</td><td class="muted">${esc(p.dosage||'—')}</td></tr>`);
+        html += `</tbody></table></div>`;
+      }
+      if (tc) {
+        html += `<div class="vc-section"><div class="vcs-label">Lab Tests</div>
+          <table class="rec-table"><thead><tr><th>Test</th><th>Result</th></tr></thead><tbody>`;
+        v.tests.forEach(t => html += `<tr><td>${esc(t.test_name)}</td><td class="muted">${esc(t.result||'—')}</td></tr>`);
+        html += `</tbody></table></div>`;
+      }
+      html += `</div></div>`;
+    });
+  }
+
+  // Surgeries
+  if (surgeries.length > 0) {
+    html += `<h3 class="section-title">Surgeries</h3>
+      <div class="standalone-table">
+        <table class="rec-table"><thead><tr><th>Surgery</th><th>Date</th></tr></thead><tbody>`;
+    surgeries.forEach(s => html += `<tr><td>${esc(s.surgery_name)}</td><td class="muted">${formatDate(s.date)}</td></tr>`);
+    html += `</tbody></table></div>`;
+  }
+
+  // Accidents
+  if (accidents.length > 0) {
+    html += `<h3 class="section-title">Accidents</h3>
+      <div class="standalone-table">
+        <table class="rec-table"><thead><tr><th>Date</th><th>Description</th></tr></thead><tbody>`;
+    accidents.forEach(a => html += `<tr><td class="muted" style="white-space:nowrap">${formatDate(a.date)}</td><td>${esc(a.description)}</td></tr>`);
+    html += `</tbody></table></div>`;
+  }
+
+  html += `<div style="height:3rem"></div>`;
+  return html;
+}
+
+// ── Sheet ────────────────────────────────────────────────────
+// Store current patient data for pre-filling edit form
+let _currentPatient = null;
+
+const SHEET_CONFIG = {
+  register: {
+    title: 'Register Patient',
+    build: () => `
+      <div class="df-row">
+        <div class="df"><label>Full Name <span class="req">*</span></label><input type="text" id="reg_name" placeholder="e.g. Aryan Sharma"/></div>
+        <div class="df"><label>Gender</label>
+          <select id="reg_gender"><option value="">— Select —</option><option>Male</option><option>Female</option><option>Other</option></select>
+        </div>
+      </div>
+      <div class="df-row">
+        <div class="df"><label>Date of Birth <span class="req">*</span></label><input type="date" id="reg_dob"/></div>
+        <div class="df"><label>Blood Group</label>
+          <select id="reg_blood"><option value="">— Select —</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select>
+        </div>
+      </div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="registerPatient()">Register Patient</button>`,
+    submit: registerPatient
+  },
+  editProfile: {
+    title: 'Edit Profile',
+    build: () => {
+      const p = _currentPatient || {};
+      return `
+        <div class="df-row">
+          <div class="df"><label>Full Name <span class="req">*</span></label><input type="text" id="ep_name" value="${esc(p.name||'')}"/></div>
+          <div class="df"><label>Gender</label>
+            <select id="ep_gender">
+              <option value="" ${!p.gender?'selected':''}>— Select —</option>
+              <option ${p.gender==='Male'?'selected':''}>Male</option>
+              <option ${p.gender==='Female'?'selected':''}>Female</option>
+              <option ${p.gender==='Other'?'selected':''}>Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="df-row">
+          <div class="df"><label>Date of Birth <span class="req">*</span></label><input type="date" id="ep_dob" value="${p.dob ? p.dob.split('T')[0] : ''}"/></div>
+          <div class="df"><label>Blood Group</label>
+            <select id="ep_blood">
+              <option value="" ${!p.blood_group?'selected':''}>— Select —</option>
+              ${['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(g=>`<option ${p.blood_group===g?'selected':''}>${g}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div id="drawerAlert" class="d-alert"></div>
+        <button class="action-btn" onclick="updateProfile()">Save Changes</button>`;
+    }
+  },
+  visit: {
+    title: 'New Visit',
+    build: () => `
+      <div class="df-row">
+        <div class="df"><label>Date <span class="req">*</span></label><input type="date" id="v_date"/></div>
+        <div class="df"><label>Reason</label><input type="text" id="v_reason" placeholder="e.g. Fever, check-up"/></div>
+      </div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="submitVisit()">Add Visit</button>`
+  },
+  diagnosis: {
+    title: 'Add Diagnosis',
+    build: () => `
+      <div class="df"><label>Visit ID <span class="req">*</span></label><input type="number" id="d_vid" placeholder="Find Visit ID on the visit card above"/></div>
+      <div class="df"><label>Illness <span class="req">*</span></label><input type="text" id="d_illness" placeholder="e.g. Viral fever, Migraine"/></div>
+      <div class="df"><label>Notes</label><textarea id="d_notes" placeholder="Additional notes…"></textarea></div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="submitDiagnosis()">Save Diagnosis</button>`
+  },
+  prescription: {
+    title: 'Add Prescription',
+    build: () => `
+      <div class="df"><label>Visit ID <span class="req">*</span></label><input type="number" id="p_vid"/></div>
+      <div class="df-row">
+        <div class="df"><label>Medicine <span class="req">*</span></label><input type="text" id="p_medicine" placeholder="e.g. Paracetamol 500mg"/></div>
+        <div class="df"><label>Dosage</label><input type="text" id="p_dosage" placeholder="e.g. Twice daily"/></div>
+      </div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="submitPrescription()">Save Prescription</button>`
+  },
+  test: {
+    title: 'Add Lab Test',
+    build: () => `
+      <div class="df"><label>Visit ID <span class="req">*</span></label><input type="number" id="t_vid"/></div>
+      <div class="df"><label>Test Name <span class="req">*</span></label><input type="text" id="t_name" placeholder="e.g. CBC, Blood Glucose, X-Ray"/></div>
+      <div class="df"><label>Result</label><textarea id="t_result" placeholder="Test result or observations…"></textarea></div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="submitTest()">Save Test</button>`
+  },
+  surgery: {
+    title: 'Add Surgery',
+    build: () => `
+      <div class="df-row">
+        <div class="df"><label>Surgery Name <span class="req">*</span></label><input type="text" id="s_name" placeholder="e.g. Appendectomy"/></div>
+        <div class="df"><label>Date <span class="req">*</span></label><input type="date" id="s_date"/></div>
+      </div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="submitSurgery()">Save Surgery</button>`
+  },
+  accident: {
+    title: 'Add Accident',
+    build: () => `
+      <div class="df"><label>Date <span class="req">*</span></label><input type="date" id="a_date"/></div>
+      <div class="df"><label>Description <span class="req">*</span></label><textarea id="a_desc" placeholder="Describe the accident…"></textarea></div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="submitAccident()">Save Accident</button>`
+  },
+  condition: {
+    title: 'Add Chronic Condition',
+    build: () => `
+      <div class="df"><label>Condition Name <span class="req">*</span></label><input type="text" id="c_name" placeholder="e.g. Asthma, Type 2 Diabetes"/></div>
+      <div class="df"><label>Notes</label><textarea id="c_notes" placeholder="Any relevant details…"></textarea></div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="submitCondition()">Save Condition</button>`
+  }
+};
+
+function openSheet(type) {
+  const cfg = SHEET_CONFIG[type];
+  document.getElementById('sheetTitle').textContent = cfg.title;
+  document.getElementById('sheetBody').innerHTML    = cfg.build();
+  document.getElementById('sheet').classList.add('open');
+  document.getElementById('sheetOverlay').classList.add('visible');
+  // Focus first input
+  setTimeout(() => {
+    const first = document.querySelector('.sheet-body input, .sheet-body select, .sheet-body textarea');
+    if (first) first.focus();
+  }, 320);
+}
+function closeSheet() {
+  document.getElementById('sheet').classList.remove('open');
+  document.getElementById('sheetOverlay').classList.remove('visible');
+}
+
+function sheetAlert(msg, type) {
+  const el = document.getElementById('drawerAlert');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = `d-alert d-alert-${type} show`;
+}
+
+// ── Submit handlers ──────────────────────────────────────────
+async function registerPatient() {
+  const body = { patient_id: PATIENT_ID, name: val('reg_name'), dob: val('reg_dob'), blood_group: val('reg_blood'), gender: val('reg_gender') };
+  if (!body.name || !body.dob) return sheetAlert('Name and date of birth are required.', 'error');
+  const { ok, data } = await post('patients', body);
+  if (ok) { closeSheet(); loadHistory(); }
+  else sheetAlert(data.error, 'error');
+}
+
+async function updateProfile() {
+  const body = { name: val('ep_name'), dob: val('ep_dob'), blood_group: val('ep_blood'), gender: val('ep_gender') };
+  if (!body.name || !body.dob) return sheetAlert('Name and date of birth are required.', 'error');
+  const res  = await fetch(`/patients/${encodeURIComponent(PATIENT_ID)}`, {
+    method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (res.ok) { sheetAlert('Profile updated!', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1000); }
+  else sheetAlert(data.error, 'error');
+}
+
+async function submitVisit() {
+  const body = { patient_id: PATIENT_ID, date: val('v_date'), reason: val('v_reason') };
+  if (!body.date) return sheetAlert('Date is required.', 'error');
+  const { ok, data } = await post('visits', body);
+  if (ok) { sheetAlert(`Visit added! Visit ID: ${data.visit_id}`, 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1500); }
+  else sheetAlert(data.error, 'error');
+}
+
+async function submitDiagnosis() {
+  const body = { visit_id: val('d_vid'), illness: val('d_illness'), notes: val('d_notes') };
+  if (!body.visit_id || !body.illness) return sheetAlert('Visit ID and illness are required.', 'error');
+  const { ok, data } = await post('diagnosis', body);
+  if (ok) { sheetAlert('Diagnosis saved.', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1200); }
+  else sheetAlert(data.error, 'error');
+}
+
+async function submitPrescription() {
+  const body = { visit_id: val('p_vid'), medicine: val('p_medicine'), dosage: val('p_dosage') };
+  if (!body.visit_id || !body.medicine) return sheetAlert('Visit ID and medicine are required.', 'error');
+  const { ok, data } = await post('prescription', body);
+  if (ok) { sheetAlert('Prescription saved.', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1200); }
+  else sheetAlert(data.error, 'error');
+}
+
+async function submitTest() {
+  const body = { visit_id: val('t_vid'), test_name: val('t_name'), result: val('t_result') };
+  if (!body.visit_id || !body.test_name) return sheetAlert('Visit ID and test name are required.', 'error');
+  const { ok, data } = await post('test', body);
+  if (ok) { sheetAlert('Test saved.', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1200); }
+  else sheetAlert(data.error, 'error');
+}
+
+async function submitSurgery() {
+  const body = { patient_id: PATIENT_ID, surgery_name: val('s_name'), date: val('s_date') };
+  if (!body.surgery_name || !body.date) return sheetAlert('All fields are required.', 'error');
+  const { ok, data } = await post('surgery', body);
+  if (ok) { sheetAlert('Surgery saved.', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1200); }
+  else sheetAlert(data.error, 'error');
+}
+
+async function submitAccident() {
+  const body = { patient_id: PATIENT_ID, description: val('a_desc'), date: val('a_date') };
+  if (!body.description || !body.date) return sheetAlert('All fields are required.', 'error');
+  const { ok, data } = await post('accident', body);
+  if (ok) { sheetAlert('Accident saved.', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1200); }
+  else sheetAlert(data.error, 'error');
+}
+
+async function submitCondition() {
+  const body = { patient_id: PATIENT_ID, condition_name: val('c_name'), notes: val('c_notes') };
+  if (!body.condition_name) return sheetAlert('Condition name is required.', 'error');
+  const { ok, data } = await post('condition', body);
+  if (ok) { sheetAlert('Condition saved.', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1200); }
+  else sheetAlert(data.error, 'error');
+}
+
+// ── Intercept loadHistory to cache patient data ──────────────
+const _origLoad = loadHistory;
+async function loadHistory() {
+  const el = document.getElementById('historyContent');
+  el.innerHTML = `<div class="loading-state"><div class="spinner-lg"></div><p>Loading…</p></div>`;
+  try {
+    const res  = await fetch(`/history/${encodeURIComponent(PATIENT_ID)}`);
+    const data = await res.json();
+    if (!res.ok) { el.innerHTML = buildNotFound(); return; }
+    _currentPatient = data.patient;
+    document.getElementById('sidebarName').textContent = data.patient.name;
+    document.getElementById('editProfileBtn').style.display = 'flex';
+    el.innerHTML = buildHistory(data);
+  } catch {
+    el.innerHTML = `<div class="loading-state"><p style="color:var(--error)">Could not connect to server.</p></div>`;
+  }
+}
+
+// ── Utilities ────────────────────────────────────────────────
+function val(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
+async function post(endpoint, body) {
+  const res  = await fetch(`/${endpoint}`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  return { ok: res.ok, data: await res.json() };
+}
+function esc(str) { return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function calcAge(dob) {
+  if (!dob) return '—';
+  const today = new Date(), birth = new Date(dob);
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+  return age;
+}
+function formatDate(d) {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('en-IN', { year:'numeric', month:'short', day:'numeric' });
+}
+</script>
+</body>
+</html>

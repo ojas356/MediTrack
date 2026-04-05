@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Health Records</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="landing-body">
+  <div class="landing-wrap">
+
+    <div class="landing-logo-row">
+      <div class="landing-logo-icon">🏥</div>
+      <div>
+        <div class="landing-logo-text">Student Health Records</div>
+        <div class="landing-logo-sub">Medical record management system</div>
+      </div>
+    </div>
+
+    <div class="landing-card">
+      <h2>Open patient record</h2>
+      <p>Enter a student ID to view their full medical history, or register a new student.</p>
+
+      <div class="lf">
+        <label>Student ID</label>
+        <input type="text" id="pidInput" placeholder="e.g. 2XXXXXXX" autocomplete="off"
+               onkeydown="if(event.key==='Enter') go()" />
+      </div>
+      <p id="landingErr" class="landing-err"></p>
+      <button class="landing-btn" onclick="go()">Open Record →</button>
+    </div>
+
+  </div>
+  <script>
+    function go() {
+      const val = document.getElementById('pidInput').value.trim();
+      const err = document.getElementById('landingErr');
+      if (!val) { err.textContent = 'Please enter a Student ID.'; return; }
+      err.textContent = '';
+      window.location.href = `history.html?pid=${encodeURIComponent(val)}`;
+    }
+  </script>
+</body>
+</html>
