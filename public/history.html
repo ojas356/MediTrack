@@ -6,7 +6,7 @@
   <title>Patient Record</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="app-body">
+<body class="app-body route-resolving">
 
 <!-- ── Top bar ─────────────────────────────────────────────── -->
 <header class="topbar">
@@ -17,7 +17,7 @@
   <div class="topbar-spacer"></div>
   <a href="index.html" class="topbar-logo">
     <div class="topbar-logo-icon">🏥</div>
-    <span class="topbar-logo-name">Student Health Records</span>
+    <span class="topbar-logo-name">MediLink</span>
   </a>
   <div class="topbar-spacer"></div>
   <span id="topbarPid" class="topbar-pid"></span>
@@ -37,12 +37,6 @@
       <div class="sidebar-label">Add to record</div>
       <button class="sidebar-btn" onclick="openSheet('visit')">
         <span class="sbtn-icon">📅</span> New Visit
-      </button>
-      <button class="sidebar-btn" onclick="openSheet('diagnosis')">
-        <span class="sbtn-icon">🩺</span> Diagnosis
-      </button>
-      <button class="sidebar-btn" onclick="openSheet('prescription')">
-        <span class="sbtn-icon">💊</span> Prescription
       </button>
       <button class="sidebar-btn" onclick="openSheet('test')">
         <span class="sbtn-icon">🧪</span> Lab Test
@@ -103,7 +97,12 @@ async function loadHistory() {
   try {
     const res  = await fetch(`/history/${encodeURIComponent(PATIENT_ID)}`);
     const data = await res.json();
-    if (!res.ok) { el.innerHTML = buildNotFound(); return; }
+    if (!res.ok) {
+      setRegisterMode(true);
+      el.innerHTML = buildRegisterCard();
+      return;
+    }
+    setRegisterMode(false);
     // Update sidebar name
     document.getElementById('sidebarName').textContent = data.patient.name;
     document.getElementById('editProfileBtn').style.display = 'flex';
@@ -113,14 +112,35 @@ async function loadHistory() {
   }
 }
 
-function buildNotFound() {
+function buildRegisterCard() {
   return `
-    <div class="not-found-card">
+    <div class="not-found-card register-card">
       <div class="nf-icon">🧑‍🎓</div>
       <h2>No record found</h2>
-      <p>No patient with ID <strong>${esc(PATIENT_ID)}</strong> exists yet.<br>Register them to start their medical record.</p>
-      <button class="action-btn" onclick="openSheet('register')">Register this student</button>
+      <p>No patient with PII ID <strong>${esc(PATIENT_ID)}</strong> exists yet.<br>Register them to start their medical record.</p>
+      <div class="df"><label>Full Name <span class="req">*</span></label><input type="text" id="reg_name" placeholder="e.g. Aryan Sharma"/></div>
+      <div class="df-row">
+        <div class="df"><label>Gender</label>
+          <select id="reg_gender"><option value="">— Select —</option><option>Male</option><option>Female</option><option>Other</option></select>
+        </div>
+        <div class="df"><label>Date of Birth <span class="req">*</span></label><input type="date" id="reg_dob"/></div>
+      </div>
+      <div class="df"><label>Blood Group</label>
+        <select id="reg_blood"><option value="">— Select —</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select>
+      </div>
+      <div id="drawerAlert" class="d-alert"></div>
+      <button class="action-btn" onclick="registerPatient()">Register Patient</button>
     </div>`;
+}
+
+function setRegisterMode(isRegisterMode) {
+  document.body.classList.toggle('register-mode', isRegisterMode);
+}
+
+function markAppReady() {
+  requestAnimationFrame(() => {
+    document.body.classList.remove('route-resolving');
+  });
 }
 
 function buildHistory({ patient, visits, surgeries, accidents, conditions }) {
@@ -141,7 +161,7 @@ function buildHistory({ patient, visits, surgeries, accidents, conditions }) {
         </div>
         <div class="ph-details">
           <div class="ph-detail-item">
-            <span class="ph-detail-label">Student ID</span>
+            <span class="ph-detail-label">PII ID</span>
             <span class="ph-detail-value">${esc(patient.patient_id)}</span>
           </div>
           <div class="ph-detail-item">
@@ -190,6 +210,10 @@ function buildHistory({ patient, visits, surgeries, accidents, conditions }) {
             <span class="vc-id">Visit #${v.visit_id}</span>
           </div>
           <div class="vc-body">
+            <div class="vc-doctor-row">
+              <span class="vc-doctor-name">Doctor: ${esc(v.doctor_name || 'Not recorded')}</span>
+              ${v.doctor_id ? `<span class="vc-doctor-id">${esc(v.doctor_id)}</span>` : ''}
+            </div>
             <div class="vc-reason">${esc(v.reason || 'No reason specified')}</div>
             <div class="vc-pills">
               ${dc ? `<span class="vpill vpill-diag">${dc} diagnosis${dc>1?'es':''}</span>` : ''}
@@ -269,15 +293,16 @@ const SHEET_CONFIG = {
     title: 'Edit Profile',
     build: () => {
       const p = _currentPatient || {};
+      const selectedGender = (p.gender || '').toLowerCase();
       return `
         <div class="df-row">
           <div class="df"><label>Full Name <span class="req">*</span></label><input type="text" id="ep_name" value="${esc(p.name||'')}"/></div>
           <div class="df"><label>Gender</label>
             <select id="ep_gender">
               <option value="" ${!p.gender?'selected':''}>— Select —</option>
-              <option ${p.gender==='Male'?'selected':''}>Male</option>
-              <option ${p.gender==='Female'?'selected':''}>Female</option>
-              <option ${p.gender==='Other'?'selected':''}>Other</option>
+              <option value="Male" ${selectedGender==='male'?'selected':''}>Male</option>
+              <option value="Female" ${selectedGender==='female'?'selected':''}>Female</option>
+              <option value="Other" ${selectedGender==='other'?'selected':''}>Other</option>
             </select>
           </div>
         </div>
@@ -301,28 +326,20 @@ const SHEET_CONFIG = {
         <div class="df"><label>Date <span class="req">*</span></label><input type="date" id="v_date"/></div>
         <div class="df"><label>Reason</label><input type="text" id="v_reason" placeholder="e.g. Fever, check-up"/></div>
       </div>
-      <div id="drawerAlert" class="d-alert"></div>
-      <button class="action-btn" onclick="submitVisit()">Add Visit</button>`
-  },
-  diagnosis: {
-    title: 'Add Diagnosis',
-    build: () => `
-      <div class="df"><label>Visit ID <span class="req">*</span></label><input type="number" id="d_vid" placeholder="Find Visit ID on the visit card above"/></div>
-      <div class="df"><label>Illness <span class="req">*</span></label><input type="text" id="d_illness" placeholder="e.g. Viral fever, Migraine"/></div>
-      <div class="df"><label>Notes</label><textarea id="d_notes" placeholder="Additional notes…"></textarea></div>
-      <div id="drawerAlert" class="d-alert"></div>
-      <button class="action-btn" onclick="submitDiagnosis()">Save Diagnosis</button>`
-  },
-  prescription: {
-    title: 'Add Prescription',
-    build: () => `
-      <div class="df"><label>Visit ID <span class="req">*</span></label><input type="number" id="p_vid"/></div>
       <div class="df-row">
-        <div class="df"><label>Medicine <span class="req">*</span></label><input type="text" id="p_medicine" placeholder="e.g. Paracetamol 500mg"/></div>
-        <div class="df"><label>Dosage</label><input type="text" id="p_dosage" placeholder="e.g. Twice daily"/></div>
+        <div class="df"><label>Doctor Name</label><input type="text" id="v_doctor_name" placeholder="e.g. Dr. Neha Sharma"/></div>
+        <div class="df"><label>Doctor ID</label><input type="text" id="v_doctor_id" placeholder="e.g. DOC-102"/></div>
+      </div>
+      <div class="df-row">
+        <div class="df"><label>Diagnosis (Illness)</label><input type="text" id="v_illness" placeholder="e.g. Viral fever, Migraine"/></div>
+        <div class="df"><label>Diagnosis Notes</label><input type="text" id="v_diag_notes" placeholder="Optional notes"/></div>
+      </div>
+      <div class="df-row">
+        <div class="df"><label>Medicine</label><input type="text" id="v_medicine" placeholder="e.g. Paracetamol 500mg"/></div>
+        <div class="df"><label>Dosage</label><input type="text" id="v_dosage" placeholder="e.g. Twice daily"/></div>
       </div>
       <div id="drawerAlert" class="d-alert"></div>
-      <button class="action-btn" onclick="submitPrescription()">Save Prescription</button>`
+      <button class="action-btn" onclick="submitVisit()">Add Visit Record</button>`
   },
   test: {
     title: 'Add Lab Test',
@@ -406,27 +423,35 @@ async function updateProfile() {
 }
 
 async function submitVisit() {
-  const body = { patient_id: PATIENT_ID, date: val('v_date'), reason: val('v_reason') };
-  if (!body.date) return sheetAlert('Date is required.', 'error');
-  const { ok, data } = await post('visits', body);
-  if (ok) { sheetAlert(`Visit added! Visit ID: ${data.visit_id}`, 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1500); }
-  else sheetAlert(data.error, 'error');
-}
+  const visitBody = {
+    patient_id: PATIENT_ID,
+    date: val('v_date'),
+    reason: val('v_reason'),
+    doctor_name: val('v_doctor_name'),
+    doctor_id: val('v_doctor_id')
+  };
+  if (!visitBody.date) return sheetAlert('Date is required.', 'error');
 
-async function submitDiagnosis() {
-  const body = { visit_id: val('d_vid'), illness: val('d_illness'), notes: val('d_notes') };
-  if (!body.visit_id || !body.illness) return sheetAlert('Visit ID and illness are required.', 'error');
-  const { ok, data } = await post('diagnosis', body);
-  if (ok) { sheetAlert('Diagnosis saved.', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1200); }
-  else sheetAlert(data.error, 'error');
-}
+  const diagnosisBody = { illness: val('v_illness'), notes: val('v_diag_notes') };
+  const prescriptionBody = { medicine: val('v_medicine'), dosage: val('v_dosage') };
 
-async function submitPrescription() {
-  const body = { visit_id: val('p_vid'), medicine: val('p_medicine'), dosage: val('p_dosage') };
-  if (!body.visit_id || !body.medicine) return sheetAlert('Visit ID and medicine are required.', 'error');
-  const { ok, data } = await post('prescription', body);
-  if (ok) { sheetAlert('Prescription saved.', 'success'); setTimeout(() => { closeSheet(); loadHistory(); }, 1200); }
-  else sheetAlert(data.error, 'error');
+  const { ok, data } = await post('visits', visitBody);
+  if (!ok) return sheetAlert(data.error, 'error');
+
+  const visitId = data.visit_id;
+
+  if (diagnosisBody.illness) {
+    const diagRes = await post('diagnosis', { visit_id: visitId, ...diagnosisBody });
+    if (!diagRes.ok) return sheetAlert(`Visit created (ID ${visitId}), but diagnosis failed: ${diagRes.data.error}`, 'error');
+  }
+
+  if (prescriptionBody.medicine) {
+    const prescRes = await post('prescription', { visit_id: visitId, ...prescriptionBody });
+    if (!prescRes.ok) return sheetAlert(`Visit created (ID ${visitId}), but prescription failed: ${prescRes.data.error}`, 'error');
+  }
+
+  sheetAlert(`Visit record added! Visit ID: ${visitId}`, 'success');
+  setTimeout(() => { closeSheet(); loadHistory(); }, 1500);
 }
 
 async function submitTest() {
@@ -469,13 +494,21 @@ async function loadHistory() {
   try {
     const res  = await fetch(`/history/${encodeURIComponent(PATIENT_ID)}`);
     const data = await res.json();
-    if (!res.ok) { el.innerHTML = buildNotFound(); return; }
+    if (!res.ok) {
+      setRegisterMode(true);
+      el.innerHTML = buildRegisterCard();
+      markAppReady();
+      return;
+    }
+    setRegisterMode(false);
     _currentPatient = data.patient;
     document.getElementById('sidebarName').textContent = data.patient.name;
     document.getElementById('editProfileBtn').style.display = 'flex';
     el.innerHTML = buildHistory(data);
+    markAppReady();
   } catch {
     el.innerHTML = `<div class="loading-state"><p style="color:var(--error)">Could not connect to server.</p></div>`;
+    markAppReady();
   }
 }
 

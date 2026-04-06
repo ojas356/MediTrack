@@ -6,17 +6,26 @@ const router  = express.Router();
 const db      = require('../db');
 
 // POST /visits
-// Body: { patient_id, date, reason }
+// Body: { patient_id, date, reason, doctor_name, doctor_id }
 router.post('/', async (req, res) => {
-  const { patient_id, date, reason } = req.body;
+  const { patient_id, date, reason, doctor_name, doctor_id } = req.body;
 
   if (!patient_id || !date) {
     return res.status(400).json({ error: 'patient_id and date are required.' });
   }
 
   try {
-    const sql = `INSERT INTO Visit (patient_id, date, reason) VALUES (?, ?, ?)`;
-    const [result] = await db.execute(sql, [patient_id, date, reason || null]);
+    const sql = `
+      INSERT INTO Visit (patient_id, date, reason, doctor_name, doctor_id)
+      VALUES (?, ?, ?, ?, ?)
+    `;
+    const [result] = await db.execute(sql, [
+      patient_id,
+      date,
+      reason || null,
+      doctor_name || null,
+      doctor_id || null
+    ]);
 
     res.status(201).json({
       message: 'Visit added successfully.',

@@ -21,6 +21,8 @@ CREATE TABLE Visit (
   patient_id  VARCHAR(20)  NOT NULL,
   date        DATE         NOT NULL,
   reason      VARCHAR(255),
+  doctor_name VARCHAR(100),
+  doctor_id   VARCHAR(40),
   PRIMARY KEY (visit_id),
   FOREIGN KEY (patient_id) REFERENCES Patient(patient_id) ON DELETE CASCADE
 );

@@ -35,7 +35,7 @@ async function addPatient() {
   };
 
   if (!body.patient_id || !body.name || !body.age) {
-    showAlert(alertEl, 'Please fill in Student ID, Name, and Age.', 'error');
+    showAlert(alertEl, 'Please fill in PII ID, Name, and Age.', 'error');
     return;
   }
 

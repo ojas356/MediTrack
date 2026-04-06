@@ -104,6 +104,18 @@ body { font-family: 'DM Sans', system-ui, sans-serif; background: #0f1117; color
 ══════════════════════════════════════════════════════ */
 .app-body { background: var(--bg); }
 
+.topbar,
+.app-layout {
+  transition: opacity .22s ease, transform .22s ease;
+}
+
+body.route-resolving .topbar,
+body.route-resolving .app-layout {
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+}
+
 /* Top bar */
 .topbar {
   height: 54px; background: var(--surface);
@@ -335,6 +347,27 @@ body { font-family: 'DM Sans', system-ui, sans-serif; background: #0f1117; color
   background: var(--surface-3);
 }
 .vc-body { padding: .9rem 1.25rem; }
+.vc-doctor-row {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  flex-wrap: wrap;
+  margin-bottom: .45rem;
+}
+.vc-doctor-name {
+  font-size: .75rem;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.vc-doctor-id {
+  font-size: .66rem;
+  color: var(--amber-lt);
+  border: 1px solid rgba(212,145,60,0.28);
+  background: rgba(212,145,60,0.08);
+  border-radius: 999px;
+  padding: .12rem .5rem;
+  font-family: var(--mono);
+}
 .vc-reason { font-size: .84rem; color: var(--ink-muted); margin-bottom: .7rem; line-height: 1.5; }
 .vc-pills { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .5rem; }
 .vpill {
@@ -401,6 +434,40 @@ body { font-family: 'DM Sans', system-ui, sans-serif; background: #0f1117; color
 }
 .not-found-card p { font-size: .87rem; color: var(--ink-muted); margin-bottom: 1.5rem; line-height: 1.6; }
 .empty-msg { font-size: .85rem; color: var(--ink-faint); padding: .75rem 0; }
+
+/* Register state for unknown PII ID */
+body.register-mode {
+  background: var(--bg);
+  background-image:
+    radial-gradient(ellipse 60% 50% at 50% -10%, rgba(212,145,60,0.12) 0%, transparent 70%);
+}
+body.register-mode .topbar,
+body.register-mode .sidebar,
+body.register-mode .sheet,
+body.register-mode .sheet-overlay {
+  display: none;
+}
+body.register-mode .app-layout {
+  display: block;
+  min-height: 100vh;
+}
+body.register-mode .history-panel {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 3.2rem 1.25rem;
+}
+.register-card {
+  text-align: left;
+  max-width: 100%;
+  margin: 0;
+  padding: 1.8rem 1.35rem;
+}
+.register-card h2 {
+  margin-bottom: .45rem;
+}
+.register-card p {
+  margin-bottom: 1.1rem;
+}
 
 .action-btn {
   display: block; width: 100%; padding: .7rem;
